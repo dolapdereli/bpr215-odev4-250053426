@@ -1,0 +1,157 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.Queue;
+import java.util.TreeMap;
+
+public class Main {
+    private static final String SARAY = "Saray";
+    private static final String KADIPASA = "Kadıpaşa";
+    private static final String OBA = "Oba";
+    private static final String CIKCILLI = "Cikcilli";
+    private static final String TOSMUR = "Tosmur";
+    private static final String KESTEL = "Kestel";
+    private static final String MAHMUTLAR = "Mahmutlar";
+    private static final String KONAKLI = "Konaklı";
+    private static final String TURKLER = "Türkler";
+    private static final String AVSALLAR = "Avsallar";
+
+    public static void main(String[] args) {
+        System.out.println("BPR215 Ödev 4 | Samet Eren Gürpınar | 250053426");
+        System.out.println();
+
+        // 1. 8 talebi tablodaki sırayla oluştur
+        List<FaultTicket> tickets = new ArrayList<>();
+        tickets.add(new FaultTicket(KESTEL, "Trafo arızası", 1));
+        tickets.add(new FaultTicket(OBA, "Sokak lambası yanmıyor", 3));
+        tickets.add(new FaultTicket(AVSALLAR, "Su borusu patladı", 1));
+        tickets.add(new FaultTicket(TOSMUR, "Elektrik kesintisi", 2));
+        tickets.add(new FaultTicket(KONAKLI, "Sinyal direği eğildi", 2));
+        tickets.add(new FaultTicket(MAHMUTLAR, "Kablo koptu", 1));
+        tickets.add(new FaultTicket(CIKCILLI, "Sayaç arızası", 3));
+        tickets.add(new FaultTicket(TURKLER, "Pano yangını riski", 1));
+
+        // 2. Heap deneyi: MinHeap ile PriorityQueue karşılaştırması
+        System.out.println("=== HEAP DENEYİ: MinHeap vs PriorityQueue ===");
+        MinHeap<FaultTicket> customHeap = new MinHeap<>();
+        Queue<FaultTicket> javaPriorityQueue = new PriorityQueue<>();
+
+        for (FaultTicket ticket : tickets) {
+            customHeap.insert(ticket);
+            javaPriorityQueue.offer(ticket);
+        }
+
+        boolean ordersMatch = true;
+        int orderIndex = 1;
+        while (!customHeap.isEmpty() && !javaPriorityQueue.isEmpty()) {
+            FaultTicket fromCustomHeap = customHeap.removeMin();
+            FaultTicket fromJavaQueue = javaPriorityQueue.poll();
+
+            if (fromCustomHeap != fromJavaQueue) {
+                ordersMatch = false;
+            }
+            System.out.printf("%d. MinHeap: %-42s | PriorityQueue: %s%n",
+                    orderIndex++, fromCustomHeap, fromJavaQueue);
+        }
+        System.out.println("Sıralar tamamen aynı mı?: " + (ordersMatch ? "EVET" : "HAYIR"));
+        System.out.println();
+
+        // Simülasyon için aynı 8 talep nesnesini kendi heap'imize yeniden ekle
+        for (FaultTicket ticket : tickets) {
+            customHeap.insert(ticket);
+        }
+
+        // 3. Grafı kur ve gezinme sıralarını yazdır
+        NeighborhoodGraph graph = buildAlanyaGraph();
+
+        System.out.println("=== GRAF GEZİNME VE EN KISA YOLLAR (Yollar Kapanmadan Önce) ===");
+        System.out.println("Saray'dan BFS sırası: " + graph.bfsOrder(SARAY));
+        System.out.println("Saray'dan DFS sırası: " + graph.dfsOrder(SARAY));
+        System.out.println("Saray -> Mahmutlar en kısa yol: " + graph.shortestPath(SARAY, MAHMUTLAR));
+        System.out.println("Saray -> Avsallar en kısa yol: " + graph.shortestPath(SARAY, AVSALLAR));
+        System.out.println();
+
+        // 4. Günlük simülasyon
+        System.out.println("=== SAHA EKİBİ SİMÜLASYONU ===");
+        String currentLocation = SARAY;
+        int totalRoadsTraveled = 0;
+        int completedTicketCount = 0;
+        boolean roadsClosed = false;
+        List<FaultTicket> deferredTickets = new ArrayList<>();
+
+        while (!customHeap.isEmpty()) {
+            FaultTicket currentTicket = customHeap.removeMin();
+            String targetNeighborhood = currentTicket.getNeighborhood();
+            List<String> route = graph.shortestPath(currentLocation, targetNeighborhood);
+
+            if (route.isEmpty()) {
+                System.out.println("Talep " + currentTicket + " -> ulaşılamıyor, ertelendi (Ekip "
+                        + currentLocation + " mahallesinde kaldı).");
+                deferredTickets.add(currentTicket);
+            } else {
+                int roadsCount = route.size() - 1;
+                totalRoadsTraveled += roadsCount;
+                completedTicketCount++;
+                System.out.println("Talep " + currentTicket + " | Rota: " + route
+                        + " | Geçilen yol sayısı: " + roadsCount);
+                currentLocation = targetNeighborhood;
+
+                // İlk talep tamamlandıktan hemen sonra yolları kapat
+                if (completedTicketCount == 1 && !roadsClosed) {
+                    graph.removeRoad(TURKLER, AVSALLAR);
+                    graph.removeRoad(CIKCILLI, KESTEL);
+                    roadsClosed = true;
+                    System.out.println(">>> DUYURU: " + TURKLER + " - " + AVSALLAR
+                            + " ve " + CIKCILLI + " - " + KESTEL + " yolları kapatıldı! <<<");
+                    System.out.println(">>> Kapanma sonrası Saray -> Mahmutlar en kısa yol: "
+                            + graph.shortestPath(SARAY, MAHMUTLAR));
+                }
+            }
+        }
+        System.out.println();
+
+        // 5. Gün sonu özeti
+        System.out.println("=== GÜN SONU ÖZETİ ===");
+        System.out.println("Toplam geçilen yol sayısı: " + totalRoadsTraveled);
+        System.out.println("Ertelenen talepler: " + (deferredTickets.isEmpty() ? "Yok" : deferredTickets));
+
+        Map<Integer, Integer> priorityCounts = new TreeMap<>();
+        for (FaultTicket ticket : tickets) {
+            int priority = ticket.getPriority();
+            priorityCounts.put(priority, priorityCounts.getOrDefault(priority, 0) + 1);
+        }
+        System.out.println("Önceliklere göre günün talep sayıları (ertelenenler dahil): " + priorityCounts);
+    }
+
+    private static NeighborhoodGraph buildAlanyaGraph() {
+        NeighborhoodGraph graph = new NeighborhoodGraph();
+
+        // Önce mahalleler (verilen sırayla)
+        graph.addNeighborhood(SARAY);
+        graph.addNeighborhood(KADIPASA);
+        graph.addNeighborhood(OBA);
+        graph.addNeighborhood(CIKCILLI);
+        graph.addNeighborhood(TOSMUR);
+        graph.addNeighborhood(KESTEL);
+        graph.addNeighborhood(MAHMUTLAR);
+        graph.addNeighborhood(KONAKLI);
+        graph.addNeighborhood(TURKLER);
+        graph.addNeighborhood(AVSALLAR);
+
+        // Sonra yollar (verilen sırayla)
+        graph.addRoad(SARAY, KADIPASA);
+        graph.addRoad(SARAY, OBA);
+        graph.addRoad(SARAY, CIKCILLI);
+        graph.addRoad(KADIPASA, KONAKLI);
+        graph.addRoad(KONAKLI, TURKLER);
+        graph.addRoad(TURKLER, AVSALLAR);
+        graph.addRoad(OBA, CIKCILLI);
+        graph.addRoad(OBA, TOSMUR);
+        graph.addRoad(TOSMUR, KESTEL);
+        graph.addRoad(KESTEL, MAHMUTLAR);
+        graph.addRoad(CIKCILLI, KESTEL);
+
+        return graph;
+    }
+}
